@@ -95,6 +95,11 @@ impl<B: UsbBus> EndpointIn<'_, B> {
     ///
     /// Returns the number of bytes actually written.  If the USB peripheral's
     /// transmit buffer is still occupied, returns [`UsbError::WouldBlock`](crate::device::error::UsbError::WouldBlock).
+    ///
+    /// The host ends a bulk transfer on a short packet: a packet of exactly
+    /// [`max_packet_size`](Self::max_packet_size) bytes should be followed by
+    /// an empty write ([`CdcAcm`](crate::device::class::cdc_acm::CdcAcm), for
+    /// one, does this for you) or the host keeps the transfer open.
     pub fn write(&self, data: &[u8]) -> UsbResult<usize> {
         self.bus.write(self.address, data)
     }

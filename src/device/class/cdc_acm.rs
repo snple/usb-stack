@@ -25,6 +25,8 @@
 //! }
 //! ```
 
+use core::cell::Cell;
+
 use crate::descriptor::{cdc_descriptor, cdc_protocol, cdc_subclass, class_code};
 use crate::device::bus::{InterfaceNumber, UsbBus, UsbBusAllocator};
 use crate::device::class::UsbClass;
@@ -112,6 +114,9 @@ pub struct CdcAcm<'a, B: UsbBus> {
     dtr: bool,
     rts: bool,
     configured: bool,
+    /// The last packet queued was a full-size one, so the transfer still needs
+    /// its terminating zero-length packet (sent from [`UsbClass::poll`]).
+    needs_zlp: Cell<bool>,
 }
 
 impl<'a, B: UsbBus> CdcAcm<'a, B> {
@@ -136,6 +141,7 @@ impl<'a, B: UsbBus> CdcAcm<'a, B> {
             dtr: false,
             rts: false,
             configured: false,
+            needs_zlp: Cell::new(false),
         }
     }
 
@@ -152,15 +158,21 @@ impl<'a, B: UsbBus> CdcAcm<'a, B> {
         self.bulk_out.read(buf)
     }
 
-    /// Write bytes to the host.
+    /// Write one packet to the host.
     ///
     /// Returns the number of bytes actually written, or [`UsbError::WouldBlock`]
     /// when the previous packet has not yet been sent.
+    ///
+    /// A bulk transfer ends on a short packet. When `data` is exactly the
+    /// maximum packet size the class sends the terminating zero-length packet
+    /// itself, from the next [`UsbClass::poll`]; the caller does not have to.
     pub fn write(&self, data: &[u8]) -> UsbResult<usize> {
         if !self.configured {
             return Err(UsbError::InvalidState);
         }
-        self.bulk_in.write(data)
+        let written = self.bulk_in.write(data)?;
+        self.needs_zlp.set(written == self.max_packet());
+        Ok(written)
     }
 
     /// Queue `data`, splitting it into endpoint-sized packets.
@@ -168,11 +180,16 @@ impl<'a, B: UsbBus> CdcAcm<'a, B> {
     /// While the endpoint is busy the call spins, spending one unit of `budget`
     /// per attempt; the budget bounds the time spent waiting for a host that is
     /// not collecting. Returns the number of bytes queued.
+    ///
+    /// As with [`write`](Self::write), a payload that ends on a full packet is
+    /// terminated with a zero-length packet from the next [`UsbClass::poll`];
+    /// an empty `data` queues nothing but that terminator, flushing a
+    /// previously queued full packet.
     pub fn write_all(&self, data: &[u8], mut budget: u32) -> usize {
         if !self.configured {
             return 0;
         }
-        let max_packet = self.bulk_in.max_packet_size() as usize;
+        let max_packet = self.max_packet();
         let mut sent = 0;
         while sent < data.len() {
             let end = (sent + max_packet).min(data.len());
@@ -188,7 +205,14 @@ impl<'a, B: UsbBus> CdcAcm<'a, B> {
             }
             sent = end;
         }
+        self.needs_zlp.set(sent % max_packet == 0);
         sent
+    }
+
+    /// Maximum packet size of the bulk IN endpoint.
+    #[inline]
+    fn max_packet(&self) -> usize {
+        self.bulk_in.max_packet_size() as usize
     }
 
     /// The communication interface number.
@@ -378,11 +402,29 @@ impl<B: UsbBus> UsbClass<B> for CdcAcm<'_, B> {
 
     fn deconfigure(&mut self) {
         self.configured = false;
+        self.needs_zlp.set(false);
     }
 
     fn reset(&mut self) {
         self.configured = false;
         self.dtr = false;
         self.rts = false;
+        self.needs_zlp.set(false);
+    }
+
+    /// Terminate a transfer that ended on a full-size packet.
+    ///
+    /// The host keeps a bulk IN transfer open until it sees a short packet, so
+    /// a full packet on its own is not delivered to the application yet (Linux
+    /// `cdc_acm`, for example, hands an URB over only once it is full).
+    fn poll(&mut self) {
+        if !self.needs_zlp.get() {
+            return;
+        }
+        match self.bulk_in.write(&[]) {
+            Ok(_) => self.needs_zlp.set(false),
+            Err(UsbError::WouldBlock) => {}
+            Err(_) => self.needs_zlp.set(false),
+        }
     }
 }

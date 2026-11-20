@@ -20,6 +20,8 @@ use usb_stack::device::{
 enum Event {
     Reset,
     Setup,
+    /// Endpoint number whose IN packet the host acknowledged.
+    InComplete(u8),
 }
 
 #[derive(Default)]
@@ -109,6 +111,11 @@ impl UsbBus for MockBus {
                 ep_out: 0,
                 ep_in_complete: 0,
                 ep_setup: 1,
+            },
+            Some(Event::InComplete(ep)) => PollResult::Data {
+                ep_out: 0,
+                ep_in_complete: 1 << ep,
+                ep_setup: 0,
             },
         }
     }
@@ -278,4 +285,84 @@ fn unsupported_request_produces_no_data() {
         t.bus.last_in().is_none(),
         "no data stage for a rejected request"
     );
+}
+
+// ─── CDC transfer termination ────────────────────────────────────────────────
+
+/// Bring the device to `Configured` and drop the control-transfer packets.
+fn configured_device() -> TestDevice {
+    let mut t = TestDevice::new();
+    t.control_setup(set_configuration(1));
+    t.bus.take_in_packets();
+    t
+}
+
+/// Endpoint number of the last packet the device queued.
+fn last_in_addr(t: &TestDevice) -> u8 {
+    t.bus
+        .0
+        .in_packets
+        .borrow()
+        .last()
+        .expect("no IN packet queued")
+        .0
+        .number()
+}
+
+/// Pretend the host acknowledged the last IN packet.
+fn complete_last_in(t: &mut TestDevice, ep: u8) {
+    t.bus.push(Event::InComplete(ep));
+    t.poll();
+}
+
+#[test]
+fn cdc_terminates_a_full_packet_with_a_zero_length_packet() {
+    let mut t = configured_device();
+    let payload = [0x5au8; 64];
+
+    assert_eq!(t.serial.write(&payload).unwrap(), 64);
+    let ep = last_in_addr(&t);
+    assert_eq!(
+        t.bus.take_in_packets(),
+        vec![payload.to_vec()],
+        "the full-size packet is queued first"
+    );
+
+    complete_last_in(&mut t, ep);
+    assert_eq!(
+        t.bus.take_in_packets(),
+        vec![Vec::<u8>::new()],
+        "the class terminates the transfer once the host has the data"
+    );
+}
+
+#[test]
+fn cdc_leaves_a_short_packet_alone() {
+    let mut t = configured_device();
+    let payload = [0x5au8; 63];
+
+    assert_eq!(t.serial.write(&payload).unwrap(), 63);
+    let ep = last_in_addr(&t);
+    assert_eq!(t.bus.take_in_packets(), vec![payload.to_vec()]);
+
+    complete_last_in(&mut t, ep);
+    assert!(
+        t.bus.take_in_packets().is_empty(),
+        "a short packet already ends the transfer"
+    );
+}
+
+#[test]
+fn cdc_latches_the_terminator_while_the_endpoint_is_busy() {
+    let mut t = configured_device();
+    assert_eq!(t.serial.write(&[0x5au8; 64]).unwrap(), 64);
+    let ep = last_in_addr(&t);
+
+    // No acknowledgment yet: the terminator cannot be queued and must survive
+    // the poll cycle instead of being dropped.
+    t.poll();
+    assert_eq!(t.bus.take_in_packets().len(), 1);
+
+    complete_last_in(&mut t, ep);
+    assert_eq!(t.bus.take_in_packets(), vec![Vec::<u8>::new()]);
 }
