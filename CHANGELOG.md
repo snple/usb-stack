@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-20
+
+### Added
+
+- `host::class::hub`: a USB 2.0 hub driver. `Hub::open` reads the hub class
+  descriptor, `power_ports` switches the downstream ports on, `port_status`
+  exposes `wPortStatus`/`wPortChange`, `reset_port` resets a port, and
+  `enumerate_child` enumerates the device behind it.
+- `host::AddressPool`: hands out unique device addresses, which hubs need
+  because every device on the bus has one.
+- `host::HubRoute` and `host::Translator`, carried in `EndpointConfig`, so a
+  controller knows a device's speed and where it sits below the root port. A
+  FS/LS device behind a high-speed hub carries the translator it needs;
+  controllers without split-transaction support reject it with
+  `HostError::Unsupported`.
+
+### Changed
+
+- `host::EndpointConfig` gained `speed` and `route`. Host controller
+  implementations have to pass them on to the hardware (a low-speed device
+  behind a full-speed hub needs the low-speed signalling bit, for example).
+- `host::Device` exposes `route()` and `host::Device::open` fills the new
+  `EndpointConfig` fields.
+
+### Fixed
+
+- `device::class::cdc_acm::CdcAcm` now terminates a transfer that ends on a
+  full-size packet with a zero-length packet from `UsbClass::poll`. A bulk
+  transfer only ends on a *short* packet, so without the terminator a host
+  driver kept the data in its pending IN URB: on Linux, `printf 'A%.0s' {1..64}`
+  to `/dev/ttyACM0` produced no echo until the next write arrived. The
+  terminator is emitted once the endpoint has acknowledged the full packet;
+  a payload that already ends on a short packet is left untouched, and an
+  empty `write_all` now sends just that terminator (a flush).
+
 ## [0.2.0] - 2026-11-20
 
 The crate now covers both directions of a USB link and is split accordingly.
@@ -67,6 +102,7 @@ First release, extracted from the `rp2350-usb`, `ch32x035-usb` and
 - Optional `defmt` logging; the crate itself has no mandatory dependencies and
   is `no_std`.
 
-[Unreleased]: https://github.com/snple/usb-stack/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/snple/usb-stack/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/snple/usb-stack/releases/tag/v0.3.0
 [0.2.0]: https://github.com/snple/usb-stack/releases/tag/v0.2.0
 [0.1.0]: https://github.com/snple/usb-stack/releases/tag/v0.1.0

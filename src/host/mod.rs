@@ -5,7 +5,7 @@
 //! [`HostController`].
 //!
 //! ```text
-//!   application                  class::hid::Keyboard, your own class driver
+//!   application                  class::hid::Keyboard, class::hub::Hub, your own driver
 //!   ────────────────────────
 //!   Device                       enumeration, control transfers
 //!   Pipe                         bulk and interrupt transfers
@@ -23,13 +23,21 @@
 //!
 //! ## What is covered
 //!
-//! - Root port only: hubs are not supported, so a device must be plugged into
-//!   the controller's own port
+//! - Root port and hubs: [`class::hub::Hub`] powers the downstream ports,
+//!   resets them and enumerates what is attached; a hub found behind a hub can
+//!   be opened the same way, so cascades work
 //! - Control, bulk and interrupt transfers at low, full and high speed
 //! - Device, configuration, interface, endpoint and string descriptors
-//! - Classes: HID boot keyboards ([`class::hid::Keyboard`])
+//! - Classes: HID boot keyboards ([`class::hid::Keyboard`]) and hubs
+//!   ([`class::hub::Hub`])
 //!
-//! Isochronous transfers and the hub class are not implemented.
+//! Isochronous transfers are not implemented. Split transactions (the
+//! transaction translator of a high-speed hub) are described by
+//! [`HubRoute::translator`] but no controller in this workspace implements
+//! them yet, so a FS/LS device behind a high-speed hub reports
+//! [`HostError::Unsupported`]. Put the hub
+//! on a full-speed host, or configure a high-speed host as FS/LS-only, and the
+//! same devices enumerate without split transactions.
 //!
 //! ## Example
 //!
@@ -64,7 +72,8 @@ pub mod pipe;
 
 pub use crate::request::Request;
 pub use controller::{
-    Channel, DeviceAddress, EndpointConfig, HostController, PortStatus, Speed, Toggle,
+    Channel, DeviceAddress, EndpointConfig, HostController, HubRoute, PortStatus, Speed, Toggle,
+    Translator,
 };
 pub use descriptor::{
     Configuration, Descriptor, Descriptors, DeviceDescriptor, EndpointDescriptor, Endpoints,
@@ -129,5 +138,55 @@ impl<'d, C: HostController> Host<'d, C> {
             return Err(HostError::Disconnected);
         }
         Device::enumerate(self.controller, address, status.speed)
+    }
+}
+
+/// The addresses handed out to enumerated devices.
+///
+/// Address zero is reserved for enumeration and never handed out; the pool
+/// tracks 1 through 126. A root-port device and every device behind a hub need
+/// an address of their own, so a host that supports hubs keeps one of these
+/// and hands each [`Device`] the address it was enumerated at.
+pub struct AddressPool {
+    used: [bool; 127],
+}
+
+impl AddressPool {
+    /// An empty pool.
+    pub const fn new() -> Self {
+        Self { used: [false; 127] }
+    }
+
+    /// Take the lowest free address, or `None` when all 126 are in use.
+    pub fn take(&mut self) -> Option<DeviceAddress> {
+        for value in DeviceAddress::FIRST.raw()..127 {
+            if !self.used[value as usize] {
+                self.used[value as usize] = true;
+                return Some(DeviceAddress::new(value));
+            }
+        }
+        None
+    }
+
+    /// Mark `address` as used, for a device that was enumerated by the
+    /// application rather than taken from this pool.
+    pub fn reserve(&mut self, address: DeviceAddress) {
+        self.used[address.raw() as usize] = true;
+    }
+
+    /// Give `address` back when the device is unplugged.
+    pub fn release(&mut self, address: DeviceAddress) {
+        self.used[address.raw() as usize] = false;
+    }
+
+    /// Whether `address` has been taken or reserved.
+    pub fn is_used(&self, address: DeviceAddress) -> bool {
+        self.used[address.raw() as usize]
+    }
+}
+
+impl Default for AddressPool {
+    fn default() -> Self {
+        Self::new()
     }
 }

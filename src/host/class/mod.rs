@@ -6,5 +6,7 @@
 //! | Class | Interface |
 //! |---|---|
 //! | [`hid::Keyboard`] | HID boot-protocol keyboard |
+//! | [`hub::Hub`] | USB 2.0 hub |
 
 pub mod hid;
+pub mod hub;

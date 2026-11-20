@@ -78,6 +78,38 @@ pub struct PortStatus {
     pub overcurrent: bool,
 }
 
+// ─── Hub routing ─────────────────────────────────────────────────────────────
+
+/// The transaction translator that carries a FS/LS device behind a
+/// high-speed hub.
+///
+/// The hub translates the start-split and complete-split transactions the
+/// device needs; the address and port are what a controller programs into its
+/// split-transaction registers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct Translator {
+    /// Address of the high-speed hub acting as the translator.
+    pub hub: DeviceAddress,
+    /// Port on that hub that leads to the device.
+    pub port: u8,
+}
+
+/// Where a device sits below the root port.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct HubRoute {
+    /// Address of the hub the device is attached to.
+    pub hub: DeviceAddress,
+    /// One-based port number on that hub.
+    pub port: u8,
+    /// The translator that handles this device, when it runs at FS/LS behind a
+    /// high-speed hub. A controller without split support reports
+    /// [`HostError::Unsupported`](crate::host::HostError::Unsupported) when
+    /// this is set.
+    pub translator: Option<Translator>,
+}
+
 // ─── Channel and transactions ────────────────────────────────────────────────
 
 /// A host channel: the hardware slot a single endpoint is driven through.
@@ -131,6 +163,11 @@ pub struct EndpointConfig {
     /// Polling interval in frames, for interrupt endpoints. Controllers that
     /// poll on demand ignore it.
     pub interval: u8,
+    /// Speed of the device the endpoint belongs to.
+    pub speed: Speed,
+    /// Hubs between the root port and the device; `None` for a device on the
+    /// root port.
+    pub route: Option<HubRoute>,
 }
 
 // ─── HostController ──────────────────────────────────────────────────────────
@@ -161,7 +198,12 @@ pub trait HostController {
     /// Program a channel for one endpoint of `device`.
     ///
     /// Called once before the first transfer and again whenever the device
-    /// address or the packet size changes.
+    /// address or the packet size changes. `endpoint.speed` and
+    /// `endpoint.route` describe the link the device sits on: a low-speed
+    /// device behind a full-speed hub needs different signalling from one on
+    /// the root port, and a FS/LS device behind a high-speed hub needs split
+    /// transactions. Controllers that cannot do either return
+    /// [`HostError::Unsupported`](crate::host::HostError::Unsupported).
     fn configure(
         &self,
         channel: Channel,

@@ -20,7 +20,7 @@ per transaction).
 
 ```toml
 [dependencies]
-usb-stack = "0.2"
+usb-stack = "0.3"
 ```
 
 The crate is `no_std` and has no mandatory dependencies; enable the `defmt`
@@ -36,7 +36,7 @@ The crate is split by direction, with the vocabulary both need at the root.
 | `descriptor` | `bDescriptorType`, class, CDC and language-ID codes |
 | `request` | `Request`: the 8-byte SETUP packet, parsed *and* built |
 | `device` | `UsbBus` trait, `UsbBusAllocator`, `ControlPipe`, `UsbDevice` state machine, `DescriptorWriter`, endpoint handles, `UsbClass` and the classes |
-| `host` | `HostController` trait, `Host`, `Device`, `Pipe`, descriptor parsing; `host::class` holds the host-side classes (HID boot keyboard) |
+| `host` | `HostController` trait, `Host`, `Device`, `Pipe`, `AddressPool`, descriptor parsing; `host::class` holds the host-side classes (HID boot keyboard, hub) |
 
 `device` and `host` both re-export the shared vocabulary, so a class driver or a
 peripheral driver usually only imports one of them.
@@ -83,7 +83,7 @@ and must keep them alive for the lifetime of the bus.
 ## Host side
 
 ```text
-  application / class              host::class::hid::Keyboard, your own driver
+  application / class              host::class::hid::Keyboard, host::class::hub::Hub, your own driver
   ────────────────────────────
   host::Device / host::Pipe        enumeration, control transfers, bulk/interrupt
   ────────────────────────────
@@ -130,8 +130,31 @@ device.set_configuration(1)?;
 let keyboard = Keyboard::open(&device)?;   // boot protocol + interrupt endpoint
 ```
 
-Hubs, isochronous transfers and SRP/HNP are not implemented; a device must be
-plugged into the controller's own port.
+Hubs are supported through `host::class::hub::Hub`, which powers the downstream
+ports, resets a port and enumerates the device behind it. Devices need an
+address of their own; `host::AddressPool` hands them out:
+
+```rust,ignore
+use usb_stack::host::{AddressPool, class::hub::Hub};
+
+let device = host.enumerate()?;
+let mut addresses = AddressPool::new();
+addresses.reserve(device.address());
+
+let hub = Hub::open(&device)?;
+hub.power_ports()?;
+hub.wait_for_connection(1, 2_000)?;
+hub.reset_port(1)?;
+let child = hub.enumerate_child(1, addresses.take().unwrap())?;
+```
+
+A full-speed or low-speed device behind a high-speed hub needs split
+transactions. The stack records the hub and port in `HubRoute::translator`;
+controllers without a transaction translator report `HostError::Unsupported`
+for such devices. Put the hub on a full-speed host, or run a high-speed host in
+FS/LS-only mode, and the same devices work without splits.
+
+Isochronous transfers and SRP/HNP are not implemented.
 
 ## Classes
 
@@ -141,7 +164,7 @@ code: `device::class::hid` makes this MCU act as a keyboard or mouse, while
 
 Device classes: CDC-ACM, HID (boot keyboard, boot mouse, custom reports, HID
 Power Device), GS_USB (CAN), i2c-tiny-usb, UAC 1.0.
-Host classes: HID boot keyboard.
+Host classes: HID boot keyboard and USB 2.0 hubs.
 
 ## Features
 
@@ -149,5 +172,6 @@ Host classes: HID boot keyboard.
 
 ## Status
 
-Version 0.2 — the API is still settling, and 0.2 moved the device stack under
-`device` without keeping the 0.1 paths.
+Version 0.3 — the API is still settling. 0.3 added hub support and moved the
+per-device speed and hub route into `EndpointConfig`, which host controller
+implementations have to honour.

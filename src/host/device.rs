@@ -7,7 +7,7 @@
 use crate::descriptor::{descriptor_type, lang_id};
 use crate::endpoint::{Direction, EndpointAddress, EndpointType};
 use crate::host::controller::{
-    Channel, DeviceAddress, EndpointConfig, HostController, Speed, Toggle,
+    Channel, DeviceAddress, EndpointConfig, HostController, HubRoute, Speed, Toggle,
 };
 use crate::host::descriptor::{Configuration, DeviceDescriptor, EndpointDescriptor};
 use crate::host::error::{HostError, HostResult};
@@ -34,6 +34,8 @@ pub struct Device<'a, C: HostController> {
     control: Channel,
     address: DeviceAddress,
     speed: Speed,
+    /// Hubs between the root port and this device; `None` on the root port.
+    route: Option<HubRoute>,
     max_packet0: u16,
     descriptor: DeviceDescriptor,
     raw_config: [u8; CONFIG_MAX],
@@ -47,12 +49,32 @@ impl<'a, C: HostController> Device<'a, C> {
         address: DeviceAddress,
         speed: Speed,
     ) -> HostResult<Self> {
+        Self::enumerate_at(controller, address, speed, None)
+    }
+
+    /// Enumerate a device that answers on the port of a hub.
+    pub(crate) fn enumerate_downstream(
+        controller: &'a C,
+        address: DeviceAddress,
+        speed: Speed,
+        route: HubRoute,
+    ) -> HostResult<Self> {
+        Self::enumerate_at(controller, address, speed, Some(route))
+    }
+
+    fn enumerate_at(
+        controller: &'a C,
+        address: DeviceAddress,
+        speed: Speed,
+        route: Option<HubRoute>,
+    ) -> HostResult<Self> {
         let control = controller.alloc_channel()?;
         let mut device = Self {
             controller,
             control,
             address: DeviceAddress::ZERO,
             speed,
+            route,
             max_packet0: EP0_MIN_PACKET,
             descriptor: DeviceDescriptor::default(),
             raw_config: [0; CONFIG_MAX],
@@ -119,6 +141,18 @@ impl<'a, C: HostController> Device<'a, C> {
     #[inline]
     pub fn speed(&self) -> Speed {
         self.speed
+    }
+
+    /// Where the device sits below the root port.
+    #[inline]
+    pub fn route(&self) -> Option<HubRoute> {
+        self.route
+    }
+
+    /// The controller the device was enumerated through.
+    #[inline]
+    pub(crate) fn controller(&self) -> &'a C {
+        self.controller
     }
 
     /// The device descriptor read while enumerating.
@@ -193,6 +227,8 @@ impl<'a, C: HostController> Device<'a, C> {
             transfer: endpoint.transfer_type(),
             max_packet: endpoint.max_packet,
             interval: endpoint.interval,
+            speed: self.speed,
+            route: self.route,
         };
         let channel = self.controller.alloc_channel()?;
         let result = self.controller.configure(channel, self.address, &config);
@@ -220,6 +256,8 @@ impl<'a, C: HostController> Device<'a, C> {
             transfer: EndpointType::Control,
             max_packet: self.max_packet0,
             interval: 0,
+            speed: self.speed,
+            route: self.route,
         };
         self.controller
             .configure(self.control, self.address, &endpoint)

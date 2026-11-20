@@ -24,6 +24,76 @@ pub mod descriptor_type {
     pub const DEVICE_CAPABILITY: u8 = 16;
     /// Alias of [`DEVICE_CAPABILITY`].
     pub const CAPABILITY: u8 = DEVICE_CAPABILITY;
+    /// Hub class descriptor, read with a class-specific `GET_DESCRIPTOR`.
+    pub const HUB: u8 = 0x29;
+}
+
+/// Hub class constants (USB 2.0 §11.24).
+pub mod hub {
+    /// Port feature selectors, used with `SET_FEATURE` / `CLEAR_FEATURE`
+    /// addressed to [`Recipient::Other`](crate::request::Recipient::Other).
+    #[allow(missing_docs)]
+    pub mod feature {
+        pub const PORT_CONNECTION: u16 = 0;
+        pub const PORT_ENABLE: u16 = 1;
+        pub const PORT_SUSPEND: u16 = 2;
+        pub const PORT_OVER_CURRENT: u16 = 3;
+        pub const PORT_RESET: u16 = 4;
+        pub const PORT_POWER: u16 = 8;
+        pub const PORT_LOW_SPEED: u16 = 9;
+        pub const C_PORT_CONNECTION: u16 = 16;
+        pub const C_PORT_ENABLE: u16 = 17;
+        pub const C_PORT_SUSPEND: u16 = 18;
+        pub const C_PORT_OVER_CURRENT: u16 = 19;
+        pub const C_PORT_RESET: u16 = 20;
+        pub const PORT_TEST: u16 = 21;
+        pub const PORT_INDICATOR: u16 = 22;
+    }
+
+    /// `wPortStatus` bits.
+    #[allow(missing_docs)]
+    pub mod port_status {
+        pub const CONNECTION: u16 = 1 << 0;
+        pub const ENABLE: u16 = 1 << 1;
+        pub const SUSPEND: u16 = 1 << 2;
+        pub const OVER_CURRENT: u16 = 1 << 3;
+        pub const RESET: u16 = 1 << 4;
+        pub const POWER: u16 = 1 << 8;
+        pub const LOW_SPEED: u16 = 1 << 9;
+        pub const HIGH_SPEED: u16 = 1 << 10;
+        pub const TEST_MODE: u16 = 1 << 11;
+        pub const INDICATOR: u16 = 1 << 12;
+    }
+
+    /// `wPortChange` bits.
+    #[allow(missing_docs)]
+    pub mod port_change {
+        pub const CONNECTION: u16 = 1 << 0;
+        pub const ENABLE: u16 = 1 << 1;
+        pub const SUSPEND: u16 = 1 << 2;
+        pub const OVER_CURRENT: u16 = 1 << 3;
+        pub const RESET: u16 = 1 << 4;
+    }
+
+    /// `wHubCharacteristics` bits.
+    #[allow(missing_docs)]
+    pub mod characteristics {
+        /// Logical power switching mode, `[1:0]`.
+        pub const POWER_SWITCHING_MASK: u16 = 0x3;
+        pub const POWER_SWITCHING_GANGED: u16 = 0;
+        pub const POWER_SWITCHING_INDIVIDUAL: u16 = 1;
+        pub const POWER_SWITCHING_NONE: u16 = 2;
+        /// Over-current protection mode, `[4:3]`.
+        pub const OVER_CURRENT_MASK: u16 = 0x3 << 3;
+        pub const OVER_CURRENT_GLOBAL: u16 = 0;
+        pub const OVER_CURRENT_INDIVIDUAL: u16 = 1;
+        pub const OVER_CURRENT_NONE: u16 = 2;
+        /// Transaction translator think time, `[6:5]`, in high-speed hubs.
+        pub const TT_THINK_TIME_MASK: u16 = 0x3 << 5;
+        pub const TT_THINK_TIME_SHIFT: u16 = 5;
+        /// The hub has per-port status indicators.
+        pub const PORT_INDICATORS: u16 = 1 << 7;
+    }
 }
 
 /// USB language IDs (ISO 639).
@@ -40,6 +110,7 @@ pub mod class_code {
     pub const CDC: u8 = 0x02;
     pub const CDC_DATA: u8 = 0x0A;
     pub const HID: u8 = 0x03;
+    pub const HUB: u8 = 0x09;
     pub const MISC: u8 = 0xEF;
     pub const NONE: u8 = 0x00;
     /// Vendor-specific interface/device class.
