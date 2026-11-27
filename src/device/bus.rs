@@ -165,6 +165,16 @@ pub trait UsbBus: Sized {
     /// Classes use it to size their endpoints: 64 bytes for full-speed buses,
     /// 512 for high-speed ones. Default: 64.
     const MAX_PACKET_SIZE: u16 = 64;
+
+    /// Speed the device is currently attached at.
+    ///
+    /// Classes that size isochronous packets per (micro)frame — UAC 2.0, for
+    /// one — need it, because the endpoint's `bInterval` means milliseconds at
+    /// full speed and microframes at high speed. Buses that cannot tell report
+    /// full speed.
+    fn speed(&self) -> crate::host::Speed {
+        crate::host::Speed::Full
+    }
 }
 
 // ─── Opaque handle types ──────────────────────────────────────────────────────

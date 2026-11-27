@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-27
+
+### Added
+
+- `device::class::uac2`: a USB Audio Class 2.0 class. It emits the UAC 2.0
+  AudioControl topology (Clock Source, Input/Output Terminals, optional Feature
+  Unit) plus one AudioStreaming interface per direction with alternate setting
+  1, answers the class-specific control requests a host needs to set the
+  sample rate (`SAM_FREQ`) and to read/write mute and volume, and moves one
+  isochronous packet per `read`/`write` like the UAC 1.0 class does.
+
 ## [0.3.0] - 2026-11-20
 
 ### Added

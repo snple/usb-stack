@@ -163,7 +163,7 @@ code: `device::class::hid` makes this MCU act as a keyboard or mouse, while
 `host::class::hid` drives a keyboard that is plugged in.
 
 Device classes: CDC-ACM, HID (boot keyboard, boot mouse, custom reports, HID
-Power Device), GS_USB (CAN), i2c-tiny-usb, UAC 1.0.
+Power Device), GS_USB (CAN), i2c-tiny-usb, UAC 1.0, UAC 2.0.
 Host classes: HID boot keyboard and USB 2.0 hubs.
 
 ## Features
@@ -172,6 +172,6 @@ Host classes: HID boot keyboard and USB 2.0 hubs.
 
 ## Status
 
-Version 0.3 — the API is still settling. 0.3 added hub support and moved the
-per-device speed and hub route into `EndpointConfig`, which host controller
-implementations have to honour.
+Version 0.4 — the API is still settling. 0.4 added the UAC 2.0 device class and
+`UsbBus::speed`, which a class needs to size isochronous packets for the speed
+the core actually enumerated at.
