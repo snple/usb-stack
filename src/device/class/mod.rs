@@ -8,7 +8,7 @@
 //! | [`hid::HidClass`] | HID (boot keyboard/mouse, custom reports, power device) |
 //! | [`gs_usb::GsUsbClass`] | candleLight/GS_USB CAN adapter |
 //! | [`i2c_tiny_usb::I2cTinyUsb`] | i2c-tiny-usb I2C bridge |
-//! | [`uac::AudioClass`] | USB Audio Class 1.0 |
+//! | [`uac1::AudioClass`] | USB Audio Class 1.0 |
 //! | [`uac2::Uac2Class`] | USB Audio Class 2.0 |
 //!
 //! Classes are generic over the [`UsbBus`] trait.
@@ -17,7 +17,7 @@ pub mod cdc_acm;
 pub mod gs_usb;
 pub mod hid;
 pub mod i2c_tiny_usb;
-pub mod uac;
+pub mod uac1;
 pub mod uac2;
 
 use crate::device::bus::{InterfaceNumber, StringIndex, UsbBus};

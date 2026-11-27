@@ -8,7 +8,7 @@
 //!
 //! ```ignore
 //! use my_hal_usb::{UsbBusAllocator, UsbDeviceBuilder};
-//! use my_hal_usb::class::uac::{
+//! use my_hal_usb::class::uac1::{
 //!     AudioClassBuilder, Format, StreamConfig, TerminalType,
 //! };
 //! use my_hal_usb::MyBus;

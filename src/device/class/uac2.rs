@@ -19,7 +19,7 @@
 //!
 //! # Data path
 //!
-//! Like [`uac`](crate::device::class::uac), a transfer is one packet:
+//! Like [`uac1`](crate::device::class::uac1), a transfer is one packet:
 //! [`Uac2Class::read`] returns the packet the host sent to the playback
 //! endpoint, [`Uac2Class::write`] hands one packet to the capture endpoint. The
 //! application moves those packets to and from the codec.
@@ -29,7 +29,7 @@
 //! Both endpoints send one packet per millisecond by default. `bInterval` counts
 //! milliseconds at full speed and powers of two microframes at high speed, so the
 //! class derives the interval from
-//! [`UsbBus::speed`](crate::device::bus::UsbBus::speed) and sizes the packet from
+//! [`UsbBus::speed`] and sizes the packet from
 //! the stream's byte rate: 96 bytes and `bInterval = 4` at high speed, 96 bytes
 //! and `bInterval = 1` at full speed for mono 48 kHz. A host is free to send
 //! less than the maximum packet size, which is how it follows the rate of its
@@ -63,7 +63,7 @@
 
 use crate::device::bus::{InterfaceNumber, UsbBus, UsbBusAllocator};
 use crate::device::class::UsbClass;
-pub use crate::device::class::uac::TerminalType;
+pub use crate::device::class::uac1::TerminalType;
 use crate::device::control::{ControlIn, ControlOut};
 use crate::device::descriptor::DescriptorWriter;
 use crate::device::endpoint::{EndpointIn, EndpointOut};
@@ -450,9 +450,9 @@ impl<B: UsbBus> Uac2Class<'_, B> {
 
     /// Read one packet of the playback stream (host → device).
     ///
-    /// [`UsbError::WouldBlock`](crate::device::error::UsbError::WouldBlock) when
+    /// [`UsbError::WouldBlock`] when
     /// the host has not sent a new packet yet,
-    /// [`UsbError::InvalidState`](crate::device::error::UsbError::InvalidState)
+    /// [`UsbError::InvalidState`]
     /// when the stream is not active.
     pub fn read(&self, buf: &mut [u8]) -> UsbResult<usize> {
         let stream = self.playback.as_ref().ok_or(UsbError::InvalidState)?;
@@ -464,7 +464,7 @@ impl<B: UsbBus> Uac2Class<'_, B> {
 
     /// Hand one packet to the capture stream (device → host).
     ///
-    /// [`UsbError::WouldBlock`](crate::device::error::UsbError::WouldBlock) when
+    /// [`UsbError::WouldBlock`] when
     /// the previous packet has not left yet.
     pub fn write(&self, data: &[u8]) -> UsbResult<usize> {
         let stream = self.capture.as_ref().ok_or(UsbError::InvalidState)?;
