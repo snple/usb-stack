@@ -11,7 +11,7 @@ use crate::host::controller::{
 };
 use crate::host::descriptor::{Configuration, DeviceDescriptor, EndpointDescriptor};
 use crate::host::error::{HostError, HostResult};
-use crate::host::pipe::Pipe;
+use crate::host::pipe::{IsoPipe, Pipe};
 use crate::request::Request;
 
 /// Size of the control endpoint before the device reported its own.
@@ -234,6 +234,37 @@ impl<'a, C: HostController> Device<'a, C> {
         let result = self.controller.configure(channel, self.address, &config);
         match result {
             Ok(()) => Ok(Pipe::new(self.controller, channel, config)),
+            Err(error) => {
+                self.controller.free_channel(channel);
+                Err(error)
+            }
+        }
+    }
+
+    /// Open an isochronous endpoint described by `endpoint`.
+    ///
+    /// The endpoint must be of [`EndpointType::Isochronous`]; a device reaches
+    /// its isochronous endpoints through a non-zero alternate setting, so send
+    /// [`Request::set_interface`] for that setting first.
+    pub fn open_iso(&self, endpoint: &EndpointDescriptor) -> HostResult<IsoPipe<'a, C>> {
+        if !matches!(endpoint.transfer_type(), EndpointType::Isochronous { .. }) {
+            return Err(HostError::Unsupported);
+        }
+        if endpoint.max_packet == 0 {
+            return Err(HostError::Malformed);
+        }
+        let config = EndpointConfig {
+            address: endpoint.address,
+            transfer: endpoint.transfer_type(),
+            max_packet: endpoint.max_packet,
+            interval: endpoint.interval,
+            speed: self.speed,
+            route: self.route,
+        };
+        let channel = self.controller.alloc_channel()?;
+        let result = self.controller.configure(channel, self.address, &config);
+        match result {
+            Ok(()) => Ok(IsoPipe::new(self.controller, channel, config)),
             Err(error) => {
                 self.controller.free_channel(channel);
                 Err(error)

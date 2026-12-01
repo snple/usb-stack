@@ -8,7 +8,7 @@
 //!   application                  class::hid::Keyboard, class::hub::Hub, your own driver
 //!   ────────────────────────
 //!   Device                       enumeration, control transfers
-//!   Pipe                         bulk and interrupt transfers
+//!   Pipe, IsoPipe                bulk, interrupt and isochronous transfers
 //!   ────────────────────────
 //!   HostController               trait: port, channels, transactions
 //!   ────────────────────────
@@ -26,18 +26,24 @@
 //! - Root port and hubs: [`class::hub::Hub`] powers the downstream ports,
 //!   resets them and enumerates what is attached; a hub found behind a hub can
 //!   be opened the same way, so cascades work
-//! - Control, bulk and interrupt transfers at low, full and high speed
+//! - Control, bulk, interrupt and isochronous transfers at low, full and high
+//!   speed
 //! - Device, configuration, interface, endpoint and string descriptors
 //! - Classes: HID boot keyboards ([`class::hid::Keyboard`]) and hubs
 //!   ([`class::hub::Hub`])
 //!
-//! Isochronous transfers are not implemented. Split transactions (the
-//! transaction translator of a high-speed hub) are described by
-//! [`HubRoute::translator`] but no controller in this workspace implements
-//! them yet, so a FS/LS device behind a high-speed hub reports
-//! [`HostError::Unsupported`]. Put the hub
-//! on a full-speed host, or configure a high-speed host as FS/LS-only, and the
-//! same devices enumerate without split transactions.
+//! Isochronous endpoints have no handshake and no retry, so [`IsoPipe`] moves
+//! one packet per call and reports an interval the bus could not carry as zero
+//! bytes; pacing the calls is up to the application. A controller that does not
+//! implement [`HostController::transfer_iso_in`] and
+//! [`HostController::transfer_iso_out`] reports [`HostError::Unsupported`].
+//!
+//! Split transactions (the transaction translator of a high-speed hub) are
+//! described by [`HubRoute::translator`] but no controller in this workspace
+//! implements them yet, so a FS/LS device behind a high-speed hub reports
+//! [`HostError::Unsupported`]. Put the hub on a full-speed host, or configure a
+//! high-speed host as FS/LS-only, and the same devices enumerate without split
+//! transactions.
 //!
 //! ## Example
 //!
@@ -81,7 +87,7 @@ pub use descriptor::{
 };
 pub use device::{CONFIG_MAX, Device};
 pub use error::{HostError, HostResult};
-pub use pipe::Pipe;
+pub use pipe::{IsoPipe, Pipe};
 
 /// The root port of a host controller.
 ///

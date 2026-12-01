@@ -5,7 +5,7 @@
 //! knows nothing about device requests or descriptors.
 
 use crate::endpoint::{EndpointAddress, EndpointType};
-use crate::host::error::HostResult;
+use crate::host::error::{HostError, HostResult};
 
 // ─── Speed ───────────────────────────────────────────────────────────────────
 
@@ -225,6 +225,27 @@ pub trait HostController {
     /// Send one packet from `data`, which must hold `endpoint.max_packet` bytes
     /// at most.
     fn transfer_out(&self, channel: Channel, toggle: Toggle, data: &[u8]) -> HostResult<()>;
+
+    /// Receive one isochronous packet, scheduled for the next service
+    /// opportunity of the channel.
+    ///
+    /// Isochronous transfers have no handshake and no toggle, so nothing can be
+    /// retried: an interval the bus could not carry reports `Ok(0)` instead of
+    /// an error. The default reports the transfer type as unsupported.
+    fn transfer_iso_in(&self, channel: Channel, buffer: &mut [u8]) -> HostResult<usize> {
+        let _ = (channel, buffer);
+        Err(HostError::Unsupported)
+    }
+
+    /// Send one isochronous packet, scheduled for the next service opportunity
+    /// of the channel.
+    ///
+    /// A dropped interval is not an error, for the same reason a short read is
+    /// not: see [`transfer_iso_in`](Self::transfer_iso_in).
+    fn transfer_iso_out(&self, channel: Channel, data: &[u8]) -> HostResult<()> {
+        let _ = (channel, data);
+        Err(HostError::Unsupported)
+    }
 
     /// Wait for at least `millis` milliseconds.
     ///

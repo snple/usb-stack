@@ -36,7 +36,7 @@ The crate is split by direction, with the vocabulary both need at the root.
 | `descriptor` | `bDescriptorType`, class, CDC and language-ID codes |
 | `request` | `Request`: the 8-byte SETUP packet, parsed *and* built |
 | `device` | `UsbBus` trait, `UsbBusAllocator`, `ControlPipe`, `UsbDevice` state machine, `DescriptorWriter`, endpoint handles, `UsbClass` and the classes |
-| `host` | `HostController` trait, `Host`, `Device`, `Pipe`, `AddressPool`, descriptor parsing; `host::class` holds the host-side classes (HID boot keyboard, hub) |
+| `host` | `HostController` trait, `Host`, `Device`, `Pipe`, `IsoPipe`, `AddressPool`, descriptor parsing; `host::class` holds the host-side classes (HID boot keyboard, hub) |
 
 `device` and `host` both re-export the shared vocabulary, so a class driver or a
 peripheral driver usually only imports one of them.
@@ -154,7 +154,10 @@ controllers without a transaction translator report `HostError::Unsupported`
 for such devices. Put the hub on a full-speed host, or run a high-speed host in
 FS/LS-only mode, and the same devices work without splits.
 
-Isochronous transfers and SRP/HNP are not implemented.
+Isochronous endpoints are reached through `Device::open_iso`, which returns an
+`IsoPipe`: one call moves one packet, and an interval the bus could not use is
+reported as zero bytes because isochronous transfers have no handshake and no
+retry. Pacing the calls is up to the application. SRP/HNP are not implemented.
 
 ## Classes
 
