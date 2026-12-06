@@ -184,29 +184,41 @@ impl<'a, B: UsbBus> CdcAcm<'a, B> {
     /// As with [`write`](Self::write), a payload that ends on a full packet is
     /// terminated with a zero-length packet from the next [`UsbClass::poll`];
     /// an empty `data` queues nothing but that terminator, flushing a
-    /// previously queued full packet.
+    /// previously queued full packet.  Running out of `budget` does not change
+    /// that: the terminator is latched for the packet that did leave, so a
+    /// caller that gives up mid-transfer still sees its bytes reach the host
+    /// instead of leaving them in the host's open transfer.
     pub fn write_all(&self, data: &[u8], mut budget: u32) -> usize {
         if !self.configured {
             return 0;
         }
         let max_packet = self.max_packet();
-        let mut sent = 0;
-        while sent < data.len() {
-            let end = (sent + max_packet).min(data.len());
-            loop {
-                match self.bulk_in.write(&data[sent..end]) {
-                    Ok(_) => break,
-                    Err(UsbError::WouldBlock) if budget > 0 => {
-                        budget -= 1;
-                        core::hint::spin_loop();
-                    }
-                    Err(_) => return sent,
+        let mut queued = 0;
+        while queued < data.len() {
+            let end = (queued + max_packet).min(data.len());
+            match self.bulk_in.write(&data[queued..end]) {
+                Ok(n) if n != 0 => queued += n,
+                // A bus that makes no progress would spin here for the whole
+                // budget without queuing anything.
+                Ok(_) => break,
+                Err(UsbError::WouldBlock) if budget > 0 => {
+                    budget -= 1;
+                    core::hint::spin_loop();
                 }
+                Err(_) => break,
             }
-            sent = end;
         }
-        self.needs_zlp.set(sent % max_packet == 0);
-        sent
+
+        // Whatever stopped the loop, a packet that filled the endpoint still
+        // needs its terminator: the host keeps a full-size packet in the open
+        // transfer until a short one follows, so dropping the flag would hide
+        // every byte of it until somebody wrote again.
+        if queued != 0 {
+            self.needs_zlp.set(queued % max_packet == 0);
+        } else if data.is_empty() {
+            self.needs_zlp.set(true);
+        }
+        queued
     }
 
     /// Maximum packet size of the bulk IN endpoint.

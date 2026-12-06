@@ -34,6 +34,10 @@ struct Inner {
     address: Cell<u8>,
     enabled: Cell<bool>,
     resets: Cell<u32>,
+    /// Non-zero IN endpoint whose packet the host has not collected yet — the
+    /// mock's stand-in for the peripheral's ARMED bit, which is what makes a
+    /// second `write` fail with [`UsbError::WouldBlock`] on hardware.
+    busy_in: Cell<Option<u8>>,
 }
 
 /// Host-side stand-in for a USB peripheral.
@@ -112,15 +116,29 @@ impl UsbBus for MockBus {
                 ep_in_complete: 0,
                 ep_setup: 1,
             },
-            Some(Event::InComplete(ep)) => PollResult::Data {
-                ep_out: 0,
-                ep_in_complete: 1 << ep,
-                ep_setup: 0,
-            },
+            Some(Event::InComplete(ep)) => {
+                if self.0.busy_in.get() == Some(ep) {
+                    self.0.busy_in.set(None);
+                }
+                PollResult::Data {
+                    ep_out: 0,
+                    ep_in_complete: 1 << ep,
+                    ep_setup: 0,
+                }
+            }
         }
     }
 
     fn write(&self, addr: EndpointAddress, buf: &[u8]) -> UsbResult<usize> {
+        if addr.is_in() && addr.number() != 0 {
+            // Until the host acknowledges, the endpoint holds this packet and
+            // refuses the next one.  EP0 is exempt: the control pipe tests
+            // stack up status packets without playing out every stage.
+            if self.0.busy_in.get() == Some(addr.number()) {
+                return Err(UsbError::WouldBlock);
+            }
+            self.0.busy_in.set(Some(addr.number()));
+        }
         self.0.in_packets.borrow_mut().push((addr, buf.to_vec()));
         Ok(buf.len())
     }
@@ -365,4 +383,41 @@ fn cdc_latches_the_terminator_while_the_endpoint_is_busy() {
 
     complete_last_in(&mut t, ep);
     assert_eq!(t.bus.take_in_packets(), vec![Vec::<u8>::new()]);
+}
+
+#[test]
+fn cdc_write_all_latches_the_terminator_when_the_budget_runs_out() {
+    let mut t = configured_device();
+    let payload = [0xa5u8; 128];
+
+    // The host has not collected the first packet, so the second one waits out
+    // the budget and the call gives up after one packet.
+    assert_eq!(t.serial.write_all(&payload, 8), 64);
+    let ep = last_in_addr(&t);
+    assert_eq!(t.bus.take_in_packets(), vec![payload[..64].to_vec()]);
+
+    // Giving up must not swallow the terminator of the packet that did leave:
+    // the host keeps a full-size packet in the open transfer until a short one
+    // follows, so without it those 64 bytes never reach the reader.
+    complete_last_in(&mut t, ep);
+    assert_eq!(
+        t.bus.take_in_packets(),
+        vec![Vec::<u8>::new()],
+        "the queued full-size packet is still terminated"
+    );
+}
+
+#[test]
+fn cdc_write_all_leaves_a_short_payload_unterminated() {
+    let mut t = configured_device();
+
+    assert_eq!(t.serial.write_all(&[0x11u8; 32], 8), 32);
+    let ep = last_in_addr(&t);
+    assert_eq!(t.bus.take_in_packets(), vec![vec![0x11u8; 32]]);
+
+    complete_last_in(&mut t, ep);
+    assert!(
+        t.bus.take_in_packets().is_empty(),
+        "a short packet already ends the transfer"
+    );
 }
