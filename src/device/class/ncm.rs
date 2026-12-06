@@ -915,9 +915,9 @@ impl<'a, B: UsbBus, const RX: usize, const TX: usize> Ncm<'a, B, RX, TX> {
                     self.notify_speed = false;
                     self.notify_in_flight = true;
                 }
-                // A bus that accepted no byte would never complete the
-                // transfer; drop the notification instead of waiting forever.
-                Ok(_) => self.notify_speed = false,
+                // No byte accepted: the endpoint is not ready yet. Keep the
+                // notification queued and retry on the next poll.
+                Ok(_) => {}
                 Err(UsbError::WouldBlock) => {}
                 Err(_) => self.notify_speed = false,
             }
@@ -935,7 +935,7 @@ impl<'a, B: UsbBus, const RX: usize, const TX: usize> Ncm<'a, B, RX, TX> {
                     self.notify_connection = false;
                     self.notify_in_flight = true;
                 }
-                Ok(_) => self.notify_connection = false,
+                Ok(_) => {}
                 Err(UsbError::WouldBlock) => {}
                 Err(_) => self.notify_connection = false,
             }
