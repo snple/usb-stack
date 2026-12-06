@@ -396,7 +396,18 @@ impl<'a, B: UsbBus> GsUsbClass<'a, B> {
     ///
     /// Returns `Ok(())` on success, or an error (e.g. `WouldBlock` if the
     /// previous packet hasn't been sent yet).
+    ///
+    /// Frames are fixed-size and shorter than a maximum-size bulk packet, which
+    /// is what lets this send one without a terminating zero-length packet: a
+    /// frame that filled the endpoint would sit in the host's open transfer
+    /// until the next short one arrived.  The assertion below is what keeps
+    /// that true.
     pub fn try_send(&self, frame: &GsHostFrame) -> UsbResult<()> {
+        const _: () = assert!(
+            GsHostFrame::SIZE < 64,
+            "a full-size bulk packet needs a terminating zero-length packet"
+        );
+
         if !self.configured {
             return Err(UsbError::InvalidState);
         }

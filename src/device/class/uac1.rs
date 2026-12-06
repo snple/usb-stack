@@ -434,10 +434,18 @@ impl<'a, B: UsbBus> AudioClass<'a, B> {
     /// when the previous packet has not yet been sent.  Also returns
     /// [`UsbError::InvalidState`] if the stream is not configured or
     /// not active (alt setting 0).
+    ///
+    /// Returns [`UsbError::BufferOverflow`] when `buf` is longer than the
+    /// endpoint's maximum packet size: an isochronous packet of the wrong
+    /// length desynchronises the host's stream, so it is rejected rather than
+    /// quietly shortened.
     pub fn write(&self, buf: &[u8]) -> UsbResult<usize> {
         let ep = self.in_ep.as_ref().ok_or(UsbError::InvalidState)?;
         if !self.configured || self.in_alt == 0 {
             return Err(UsbError::InvalidState);
+        }
+        if buf.len() > ep.max_packet_size() as usize {
+            return Err(UsbError::BufferOverflow);
         }
         ep.write(buf)
     }

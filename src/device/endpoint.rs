@@ -109,7 +109,9 @@ impl<B: UsbBus> EndpointOut<'_, B> {
     /// Read a single packet from this endpoint into `buf`.
     ///
     /// Returns the number of bytes read.  Returns [`UsbError::WouldBlock`](crate::device::error::UsbError::WouldBlock) when
-    /// no packet is available.
+    /// no packet is available, and [`UsbError::BufferOverflow`](crate::device::error::UsbError::BufferOverflow)
+    /// when the packet is longer than `buf` (it is consumed and lost, so size
+    /// `buf` for [`max_packet_size`](Self::max_packet_size)).
     pub fn read(&self, buf: &mut [u8]) -> UsbResult<usize> {
         self.bus.read(self.address, buf)
     }

@@ -485,3 +485,23 @@ fn alt_setting_activates_streams() {
     t.control(set_interface(t.playback_iface, 0));
     assert!(!t.audio.playback_active());
 }
+
+#[test]
+fn capture_rejects_a_packet_larger_than_the_endpoint() {
+    let mut t = TestDevice::new();
+    t.control(set_configuration(1));
+    t.control(set_interface(t.capture_iface, 1));
+
+    assert_eq!(
+        t.audio.write(&[0u8; 1024]).err(),
+        Some(UsbError::BufferOverflow),
+        "an oversized isochronous packet is rejected instead of shortened"
+    );
+    assert!(
+        t.bus.take_last_in().is_empty(),
+        "nothing reaches the endpoint when the packet is rejected"
+    );
+
+    assert_eq!(t.audio.write(&[0x5au8; 4]).unwrap(), 4);
+    assert_eq!(t.bus.take_last_in(), vec![0x5au8; 4]);
+}

@@ -465,11 +465,18 @@ impl<B: UsbBus> Uac2Class<'_, B> {
     /// Hand one packet to the capture stream (device → host).
     ///
     /// [`UsbError::WouldBlock`] when
-    /// the previous packet has not left yet.
+    /// the previous packet has not left yet, and
+    /// [`UsbError::BufferOverflow`] when `data` is longer than the endpoint's
+    /// maximum packet size — an isochronous packet of the wrong length
+    /// desynchronises the host's stream, so it is rejected rather than quietly
+    /// shortened.
     pub fn write(&self, data: &[u8]) -> UsbResult<usize> {
         let stream = self.capture.as_ref().ok_or(UsbError::InvalidState)?;
         if !self.configured || self.capture_alt == 0 {
             return Err(UsbError::InvalidState);
+        }
+        if data.len() > stream.ep.max_packet_size() as usize {
+            return Err(UsbError::BufferOverflow);
         }
         stream.ep.write(data)
     }

@@ -119,15 +119,19 @@ pub trait UsbBus: Sized {
     /// # Errors
     /// - [`WouldBlock`](UsbError::WouldBlock) — previous packet still pending.
     /// - [`BufferOverflow`](UsbError::BufferOverflow) — `buf` exceeds `max_packet`.
+    ///   Nothing is transmitted and the caller can retry with a smaller slice.
     fn write(&self, addr: EndpointAddress, buf: &[u8]) -> UsbResult<usize>;
 
     /// Read a single packet from an OUT endpoint into `buf`.
     ///
-    /// Returns the number of bytes read.
+    /// Returns the number of bytes read.  A packet is consumed whole or not at
+    /// all: it is never truncated into a smaller buffer.
     ///
     /// # Errors
     /// - [`WouldBlock`](UsbError::WouldBlock) — no packet available.
     /// - [`BufferOverflow`](UsbError::BufferOverflow) — packet exceeds `buf`.
+    ///   The packet is consumed and lost, so a caller that cares about the data
+    ///   has to size `buf` for `max_packet`.
     fn read(&self, addr: EndpointAddress, buf: &mut [u8]) -> UsbResult<usize>;
 
     /// Set or clear the STALL condition on an endpoint.
