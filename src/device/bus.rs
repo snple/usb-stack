@@ -122,6 +122,20 @@ pub trait UsbBus: Sized {
     ///   Nothing is transmitted and the caller can retry with a smaller slice.
     fn write(&self, addr: EndpointAddress, buf: &[u8]) -> UsbResult<usize>;
 
+    /// Write a whole transfer to an IN endpoint in one bus operation.
+    ///
+    /// `buf` may be longer than the endpoint's `max_packet`; a backend that
+    /// overrides this splits it into packets and keeps the endpoint enabled
+    /// until the last one, so the host sees one transfer instead of one
+    /// transfer per packet. Returns the number of bytes accepted; the
+    /// completion is reported through the normal endpoint-complete event.
+    ///
+    /// The default returns [`Unsupported`](UsbError::Unsupported), and callers
+    /// fall back to one [`write`](Self::write) per packet.
+    fn write_all(&self, _addr: EndpointAddress, _buf: &[u8]) -> UsbResult<usize> {
+        Err(UsbError::Unsupported)
+    }
+
     /// Read a single packet from an OUT endpoint into `buf`.
     ///
     /// Returns the number of bytes read.  A packet is consumed whole or not at

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `device::class::ncm`: a USB CDC NCM (Network Control Model) class that
+  presents an Ethernet interface to the host. It emits the NCM function
+  descriptors, answers the class requests a host needs (`GET_NTB_PARAMETERS`,
+  `GET/SET_NTB_FORMAT`, `GET/SET_NTB_INPUT_SIZE`, `SET_ETHERNET_PACKET_FILTER`),
+  sends the link notifications, and moves Ethernet frames in NTB-16 blocks in
+  both directions. NTB buffers are caller-provided so the RAM cost is visible.
+  It also serves the BOS / Microsoft OS 2.0 descriptors with the `WINNCM`
+  compatible ID, so Windows selects its built-in NCM driver.
+- `device::UsbBus::write_all`: an optional entry point for handing a whole
+  multi-packet IN transfer to the bus at once. Backends that can keep the
+  endpoint enabled across packets override it; the default returns
+  `Unsupported` and callers fall back to one `write` per packet.
+
 ### Fixed
 
 - `device::class::cdc_acm::CdcAcm::write_all` keeps the terminating

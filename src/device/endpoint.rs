@@ -103,6 +103,15 @@ impl<B: UsbBus> EndpointIn<'_, B> {
     pub fn write(&self, data: &[u8]) -> UsbResult<usize> {
         self.bus.write(self.address, data)
     }
+
+    /// Write a whole transfer in one bus operation.
+    ///
+    /// `data` may span several max-size packets. Backends that cannot do this
+    /// return [`Unsupported`](crate::device::error::UsbError::Unsupported); the
+    /// caller then falls back to one [`write`](Self::write) per packet.
+    pub fn write_all(&self, data: &[u8]) -> UsbResult<usize> {
+        self.bus.write_all(self.address, data)
+    }
 }
 
 impl<B: UsbBus> EndpointOut<'_, B> {

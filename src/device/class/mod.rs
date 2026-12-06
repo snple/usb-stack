@@ -5,6 +5,7 @@
 //! | Class | Interface |
 //! |---|---|
 //! | [`cdc_acm::CdcAcm`] | virtual serial port |
+//! | [`ncm::Ncm`] | USB Ethernet (CDC NCM) |
 //! | [`hid::HidClass`] | HID (boot keyboard/mouse, custom reports, power device) |
 //! | [`gs_usb::GsUsbClass`] | candleLight/GS_USB CAN adapter |
 //! | [`i2c_tiny_usb::I2cTinyUsb`] | i2c-tiny-usb I2C bridge |
@@ -17,6 +18,7 @@ pub mod cdc_acm;
 pub mod gs_usb;
 pub mod hid;
 pub mod i2c_tiny_usb;
+pub mod ncm;
 pub mod uac1;
 pub mod uac2;
 

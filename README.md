@@ -165,8 +165,8 @@ HID is a device class, so it has a class driver on each side and they share no
 code: `device::class::hid` makes this MCU act as a keyboard or mouse, while
 `host::class::hid` drives a keyboard that is plugged in.
 
-Device classes: CDC-ACM, HID (boot keyboard, boot mouse, custom reports, HID
-Power Device), GS_USB (CAN), i2c-tiny-usb, UAC 1.0, UAC 2.0.
+Device classes: CDC-ACM, CDC NCM (USB Ethernet), HID (boot keyboard, boot mouse,
+custom reports, HID Power Device), GS_USB (CAN), i2c-tiny-usb, UAC 1.0, UAC 2.0.
 Host classes: HID boot keyboard and USB 2.0 hubs.
 
 ## Features

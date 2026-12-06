@@ -121,6 +121,8 @@ pub mod class_code {
 #[allow(missing_docs)]
 pub mod cdc_subclass {
     pub const ACM: u8 = 0x02;
+    /// Network Control Model.
+    pub const NCM: u8 = 0x0D;
 }
 
 /// CDC interface protocols (`bInterfaceProtocol`).
@@ -128,6 +130,8 @@ pub mod cdc_subclass {
 pub mod cdc_protocol {
     pub const AT_COMMANDS: u8 = 0x01;
     pub const NONE: u8 = 0x00;
+    /// Data interface protocol: Network Transfer Block (CDC NCM).
+    pub const NCM_DATA_NTB: u8 = 0x01;
 }
 
 /// CDC functional descriptors subtypes.
@@ -140,4 +144,8 @@ pub mod cdc_descriptor {
     pub const ACM: u8 = 0x02;
     pub const ABSTRACT_CONTROL_MANAGEMENT: u8 = 0x02;
     pub const UNION: u8 = 0x06;
+    /// Ethernet Networking functional descriptor.
+    pub const ETHERNET_NETWORKING: u8 = 0x0F;
+    /// NCM functional descriptor.
+    pub const NCM: u8 = 0x1A;
 }
