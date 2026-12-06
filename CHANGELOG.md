@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `device::class::cdc_acm::CdcAcm::write_all` keeps the terminating
+  zero-length packet for the packet that actually left the endpoint, even when
+  it gives up on `budget`, and advances by the count the bus reported instead of
+  the slice length. A caller that gave up mid-transfer used to leave a full-size
+  packet in the host's open transfer, where the reader never saw those bytes.
+- `device::class::uac1::AudioClass::write` and
+  `device::class::uac2::Uac2Class::write` reject a packet longer than the
+  endpoint's maximum packet size with `BufferOverflow` rather than letting the
+  bus shorten an isochronous packet, which desynchronises the host's stream.
+
+### Changed
+
+- `UsbBus::read`/`UsbBus::write` say what `BufferOverflow` means for each
+  direction: a rejected read consumes the packet, a rejected write transmits
+  nothing.
+
 ## [0.4.0] - 2026-11-27
 
 ### Added
